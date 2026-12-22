@@ -1,0 +1,937 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#58A618">
+<title>Voorraadtelling</title>
+<meta name="claude:search" content="Teltool voor een voorraadtelling met de accountant: laad de voorraadlijst, kies de orders die je natelt en scan de labels live met de telefooncamera, een handscanner of een foto. Per order zie je wat gevonden is en wat nog ontbreekt; alles wordt direct op het toestel bewaard en is als Excel-rapport te exporteren. Lijkt op een eenvoudige magazijnscanner of inventarisapp.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Sofia+Sans+Semi+Condensed:wght@600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#1f1e1e);--ink:light-dark(#282727,#F4F3F3);--muted:light-dark(#514F4D,#D6D2CC);--panel:light-dark(#F4F3F3,#3a3938);--line:light-dark(#E0DDD9,#7A7773);--title:light-dark(#006472,#72D6E4);--green:#58A618;--green-ink:#0C1603;--ok:light-dark(#458215,#A5D281);--bad:light-dark(#C40C0F,#F97C00);--warn:#FECE00}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Sofia Sans Semi Condensed",Inter,sans-serif;line-height:1.05;margin:0}
+h2{font-size:24px;font-weight:600;color:var(--title);margin-bottom:10px}
+button,.button{font:600 16px Inter,sans-serif;min-height:44px;padding:10px 16px;border-radius:8px;border:2px solid var(--green);background:transparent;color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+button.primary,.button.primary{background:var(--green);color:var(--green-ink)}
+button:disabled{opacity:.5;cursor:default}
+button:focus-visible,.button:focus-within,input:focus-visible,select:focus-visible{outline:3px solid #00B0CA;outline-offset:2px}
+input,select,textarea{font:16px Inter,sans-serif;min-height:44px;padding:8px 10px;border:1px solid var(--line);border-bottom:2px solid var(--green);border-radius:6px;background:var(--bg);color:var(--ink);width:100%}
+label{font-size:14px;color:var(--muted);display:grid;gap:4px}
+.muted{color:var(--muted);font-size:14px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:end}
+.row>*{flex:1 1 160px}.row>button,.row>.button{flex:0 0 auto}
+.hidden-input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse}
+th{background:#CBC7BF;color:#282727;text-align:start;font-size:14px;padding:8px}
+td{padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.band{background:var(--green);color:var(--green-ink);padding:14px 16px 0;position:sticky;top:0;z-index:5}
+.band-inner{max-width:900px;margin:0 auto}
+.band-top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.band h1{font-size:30px;font-weight:700}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{background:#F1FCE9;color:#1F3A09;border-radius:999px;padding:4px 10px;font-size:13px;font-weight:600}
+.chip.alert{background:#FECE00;color:#282727}
+.tabs{display:flex;gap:4px;margin-top:10px}
+.tabs button{flex:1;border:0;border-radius:8px 8px 0 0;background:#458215;color:#F1FCE9;min-height:44px;padding:8px 6px;font-size:15px;white-space:nowrap}
+.tabs button[aria-selected=true]{background:var(--bg);color:var(--ink)}
+</style>
+<header class="band"><div class="band-inner">
+  <div class="band-top">
+    <h1>Voorraadtelling</h1>
+    <div class="chips"><span class="chip" id="chip-list">Lijst: —</span><span class="chip" id="chip-saved">0 scans bewaard</span><span class="chip" id="chip-online">online</span></div>
+  </div>
+  <nav class="tabs" role="tablist">
+    <button type="button" role="tab" data-tab="lijst" aria-selected="false">1 · Lijst</button>
+    <button type="button" role="tab" data-tab="telling" aria-selected="true">2 · Tellen</button>
+    <button type="button" role="tab" data-tab="rapport" aria-selected="false">3 · Rapport</button>
+  </nav>
+</div></header>
+
+<style>
+main{max-width:900px;margin:0 auto;padding:16px 16px 60px}
+.panel{background:var(--panel);border-radius:10px;padding:14px;margin-bottom:14px}
+.mapping{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));margin:12px 0}
+</style>
+<main>
+
+<section id="tab-lijst" role="tabpanel" hidden>
+  <h2>Voorraadlijst laden</h2>
+  <p>Laad de exportlijst met wat er zou moeten liggen (Excel of CSV). De lijst blijft op dit toestel bewaard; je hoeft hem maar één keer te laden.</p>
+  <p class="muted" id="list-status">Nog geen lijst geladen.</p>
+  <label class="button primary" for="list-input">Exportlijst kiezen</label>
+  <input class="hidden-input" type="file" id="list-input" accept=".xlsx,.xls,.csv,.txt">
+  <div class="panel" id="mapping-panel" hidden style="margin-top:14px">
+    <strong>Welke kolom is wat?</strong>
+    <p class="muted" style="margin:4px 0 0">De sleutel is wat er in de barcode op het label staat, meestal het productiedossier (PD…).</p>
+    <div class="mapping">
+      <label>Sleutel (barcode)<select id="map-key"></select></label>
+      <label>Order<select id="map-order"></select></label>
+      <label>Merk<select id="map-merk"></select></label>
+      <label>Omschrijving (optioneel)<select id="map-description"></select></label>
+      <label>Locatie / vak (optioneel)<select id="map-location"></select></label>
+    </div>
+    <div id="mapping-preview" class="scroll muted"></div>
+    <div class="row" style="margin-top:10px"><button type="button" class="primary" id="mapping-save">Lijst opslaan</button><button type="button" id="mapping-cancel">Annuleren</button></div>
+  </div>
+</section>
+
+<style>
+.order-picker{display:grid;gap:8px}
+.order-options{display:grid;gap:6px;max-height:300px;overflow:auto;padding:2px}
+.order-options label{display:flex;align-items:center;gap:10px;color:var(--ink);font-size:15px;background:var(--bg);border-radius:8px;padding:8px 10px;min-height:44px;cursor:pointer}
+.order-options input{width:22px;height:22px;min-height:0;flex:none;accent-color:#458215}
+.order-options span{flex:1}
+.order-options small{color:var(--muted)}
+.scanner{display:grid;gap:10px}
+.viewfinder{position:relative;background:#0C1603;border-radius:10px;overflow:hidden;aspect-ratio:4/3;max-height:52vh;width:100%}
+.viewfinder video{width:100%;height:100%;object-fit:cover;display:block}
+.viewfinder .aim{position:absolute;inset:18% 10%;border:3px solid rgba(241,252,233,.85);border-radius:10px;pointer-events:none}
+.viewfinder .idle{position:absolute;inset:0;display:grid;place-items:center;color:#F1FCE9;text-align:center;padding:20px;font-size:15px}
+.flash{border-radius:10px;padding:14px 16px;min-height:92px;display:grid;gap:2px;background:var(--panel)}
+.flash b{font:700 30px/1.05 "Sofia Sans Semi Condensed",sans-serif;overflow-wrap:anywhere}
+.flash.found{background:#58A618;color:#0C1603}
+.flash.other{background:#FECE00;color:#282727}
+.flash.unknown{background:#C40C0F;color:#ffffff}
+.flash.duplicate{background:#CBC7BF;color:#282727}
+.progress-rows{display:grid;gap:8px}
+.progress-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;font-size:15px}
+.progress-row .bar{grid-column:1/-1;height:10px;background:var(--line);border-radius:5px;overflow:hidden}
+.progress-row .bar div{height:100%;background:var(--green)}
+.progress-row.complete strong::after{content:" ✓";color:var(--ok)}
+.filter-chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.filter-chips button{min-height:38px;padding:4px 12px;font-size:14px;border-width:1px}
+.filter-chips button[aria-pressed=true]{background:var(--green);color:var(--green-ink)}
+.item-list{display:grid;gap:4px}
+.item{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 10px;border-radius:8px;background:var(--bg);font-size:15px}
+.item .dot{width:14px;height:14px;border-radius:50%;border:2px solid #A39F99}
+.item.found .dot{background:#58A618;border-color:#58A618}
+.item.manual .dot{background:#00B0CA;border-color:#00B0CA}
+.item small{color:var(--muted);display:block}
+.item button{min-height:36px;padding:4px 10px;font-size:13px;border-width:1px}
+.extra{font-size:15px}
+</style>
+<section id="tab-telling" role="tabpanel">
+  <div class="panel order-picker">
+    <div class="row" style="align-items:center"><strong id="order-summary">Kies de orders die je natelt</strong><button type="button" id="order-toggle">Orders kiezen</button></div>
+    <div id="order-chooser" hidden>
+      <input id="order-search" placeholder="Zoek order of merk" aria-label="Zoek order">
+      <div class="order-options" id="order-options" style="margin-top:8px"></div>
+      <div class="row" style="margin-top:8px"><button type="button" class="primary" id="order-done">Klaar</button><button type="button" id="order-clear">Niets kiezen (alles tellen)</button></div>
+    </div>
+  </div>
+
+  <div class="scanner">
+    <div class="viewfinder" id="viewfinder">
+      <video id="camera-video" playsinline muted></video>
+      <div class="aim" id="camera-aim" hidden></div>
+      <div class="idle" id="camera-idle">Tik op Start camera en richt op de barcode.</div>
+    </div>
+    <div class="row">
+      <button type="button" class="primary" id="camera-toggle">Start camera</button>
+      <button type="button" id="torch-toggle" hidden>Lamp</button>
+      <label class="button" for="photo-input" id="photo-button">Foto</label>
+      <input class="hidden-input" type="file" id="photo-input" accept="image/*" capture="environment">
+    </div>
+    <form class="row" id="manual-form" autocomplete="off">
+      <label>Handscanner of typen<input id="manual-code" placeholder="PD000000 of merk" autocapitalize="characters" enterkeyhint="done"></label>
+      <button type="submit">Toevoegen</button>
+    </form>
+    <div class="flash" id="flash" role="status" aria-live="assertive"><span class="muted">Nog niets gescand.</span></div>
+    <div class="row"><button type="button" id="undo-last" disabled>Laatste scan ongedaan maken</button></div>
+  </div>
+
+  <div class="panel" style="margin-top:14px">
+    <h2 style="font-size:20px">Voortgang</h2>
+    <div class="progress-rows" id="progress-rows"></div>
+  </div>
+
+  <div class="panel">
+    <div class="filter-chips" id="item-filters">
+      <button type="button" data-filter="open" aria-pressed="true">Nog open</button>
+      <button type="button" data-filter="found" aria-pressed="false">Gevonden</button>
+      <button type="button" data-filter="all" aria-pressed="false">Alles</button>
+    </div>
+    <input id="item-search" placeholder="Zoek in de lijst (merk, PD, locatie)" aria-label="Zoek in de lijst" style="margin-bottom:8px">
+    <div class="item-list" id="item-list"></div>
+  </div>
+
+  <div class="panel" id="extras-panel" hidden>
+    <h2 style="font-size:20px">Gescand maar niet verwacht</h2>
+    <div id="extras-list" class="extra"></div>
+  </div>
+</section>
+
+<style>
+.report-table td:nth-child(n+2),.report-table th:nth-child(n+2){text-align:right;font-variant-numeric:tabular-nums}
+.totals{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));margin-bottom:14px}
+.totals div{background:var(--panel);border-radius:10px;padding:10px 12px}
+.totals b{display:block;font:700 32px/1 "Sofia Sans Semi Condensed",sans-serif}
+</style>
+<section id="tab-rapport" role="tabpanel" hidden>
+  <h2>Rapport</h2>
+  <div class="mapping">
+    <label>Geteld door<input id="counted-by" autocomplete="name"></label>
+    <label>Accountant<input id="auditor-name"></label>
+  </div>
+  <div class="totals" id="report-totals"></div>
+  <div class="scroll"><table class="report-table" id="report-table"></table></div>
+  <div class="row" style="margin-top:14px">
+    <button type="button" class="primary" id="export-excel">Excel-rapport</button>
+    <button type="button" id="export-backup">Back-up (alle scans)</button>
+  </div>
+  <p class="muted" id="export-note"></p>
+  <div class="panel" style="margin-top:20px">
+    <strong>Nieuwe telling</strong>
+    <p class="muted" style="margin:4px 0 8px">Begint met een lege telling. Exporteer eerst het rapport; de huidige scans worden van dit toestel verwijderd.</p>
+    <button type="button" id="new-session">Nieuwe telling starten</button>
+  </div>
+</section>
+</main>
+
+<style>
+.dialog-backdrop{position:fixed;inset:0;background:rgba(12,22,3,.6);display:grid;place-items:center;padding:16px;z-index:10}
+.dialog{background:var(--bg);color:var(--ink);border-radius:12px;padding:18px;width:min(440px,100%);display:grid;gap:12px}
+</style>
+<div class="dialog-backdrop" id="manual-dialog" hidden>
+  <form class="dialog" id="manual-confirm-form">
+    <h2 style="margin:0;font-size:22px" id="manual-title">Handmatig bevestigen</h2>
+    <p style="margin:0" id="manual-item"></p>
+    <label>Reden<select id="manual-reason"><option>Label onleesbaar</option><option>Label ontbreekt</option><option>Gezien, niet bereikbaar om te scannen</option><option>Anders</option></select></label>
+    <label>Opmerking<input id="manual-note"></label>
+    <div class="row"><button type="submit" class="primary">Bevestigen</button><button type="button" id="manual-cancel">Annuleren</button></div>
+  </form>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+{
+/* ================= Helpers ================= */
+const elementById = id => document.getElementById(id);
+const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, character => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character]));
+const pad = number => String(number).padStart(2, '0');
+function formatTime(epochMilliseconds) { const date = new Date(epochMilliseconds); return `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`; }
+function formatDateTime(epochMilliseconds) { const date = new Date(epochMilliseconds); return `${pad(date.getDate())}-${pad(date.getMonth() + 1)}-${date.getFullYear()} ${formatTime(epochMilliseconds)}`; }
+function localDateStamp() { const date = new Date(); return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`; }
+const pauseForPaint = () => new Promise(resolve => setTimeout(resolve, 0));
+const isInsideClaude = Boolean(window.claude?.use);
+
+/* ================= Codes =================
+   Productiedossier = PD + 6 digits. Code 39 has no check digit; a character read back to front
+   becomes its "mirror twin" letter. Corrections are only used when the result is in the list. */
+const dossierPattern = /^PD\d{6}$/;
+const twinDigitByLetter = { F: '0', A: '1', H: '2', G: '3', E: '4', D: '5', J: '6', C: '7', B: '8', I: '9' };
+const compactCode = rawValue => String(rawValue ?? '').toUpperCase().replace(/[\s*]/g, '');
+function normalizeKey(rawValue) {
+  const compactValue = compactCode(rawValue);
+  const dossierMatch = compactValue.match(/^PD0*(\d{1,6})$/);
+  return dossierMatch ? 'PD' + dossierMatch[1].padStart(6, '0') : compactValue;
+}
+/* Returns the list item a raw read belongs to, trying exact, normalised and mirror-corrected forms. */
+function resolveRead(rawValue) {
+  const compactValue = compactCode(rawValue);
+  const candidateKeys = [compactValue, normalizeKey(compactValue)];
+  if (/^\d{1,6}$/.test(compactValue)) candidateKeys.push('PD' + compactValue.padStart(6, '0'));
+  if (compactValue.length === 8) {
+    const digitBody = [...compactValue.slice(2)].map(character => /\d/.test(character) ? character : (twinDigitByLetter[character] ?? '?')).join('');
+    if (!digitBody.includes('?')) candidateKeys.push('PD' + digitBody);
+  }
+  for (const candidateKey of candidateKeys) {
+    const listItem = itemByKey.get(candidateKey) || itemByMerk.get(candidateKey);
+    if (listItem) return { key: listItem.key, item: listItem, raw: compactValue, corrected: candidateKey !== compactValue && candidateKey !== normalizeKey(compactValue) };
+  }
+  return { key: normalizeKey(compactValue), item: null, raw: compactValue, corrected: false };
+}
+
+/* ================= Storage (IndexedDB, saved before any feedback) ================= */
+let databasePromise = null;
+function openDatabase() {
+  if (!databasePromise) databasePromise = new Promise(resolve => {
+    try {
+      const openRequest = indexedDB.open('voorraadtelling', 1);
+      openRequest.onupgradeneeded = () => {
+        openRequest.result.createObjectStore('settings');
+        openRequest.result.createObjectStore('scans', { keyPath: 'id' });
+      };
+      openRequest.onsuccess = () => resolve(openRequest.result);
+      openRequest.onerror = () => resolve(null);
+    } catch (error) { resolve(null); }
+  });
+  return databasePromise;
+}
+const memoryFallback = { settings: new Map(), scans: new Map() };
+async function storeRequest(storeName, mode, buildRequest) {
+  const database = await openDatabase();
+  if (!database) return null;
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction(storeName, mode);
+    const request = buildRequest(transaction.objectStore(storeName));
+    transaction.oncomplete = () => resolve(request?.result);
+    transaction.onerror = () => reject(transaction.error);
+    transaction.onabort = () => reject(transaction.error);
+  });
+}
+async function readSetting(key) {
+  try { const value = await storeRequest('settings', 'readonly', store => store.get(key)); if (value !== null && value !== undefined) return value; } catch (error) {}
+  return memoryFallback.settings.get(key);
+}
+async function writeSetting(key, value) {
+  memoryFallback.settings.set(key, value);
+  try { await storeRequest('settings', 'readwrite', store => store.put(value, key)); return true; } catch (error) { return false; }
+}
+async function saveScan(scanRecord) {
+  memoryFallback.scans.set(scanRecord.id, scanRecord);
+  try { await storeRequest('scans', 'readwrite', store => store.put(scanRecord)); return true; } catch (error) { return false; }
+}
+async function removeScan(scanId) {
+  memoryFallback.scans.delete(scanId);
+  try { await storeRequest('scans', 'readwrite', store => store.delete(scanId)); } catch (error) {}
+}
+async function loadAllScans() {
+  try { const storedScans = await storeRequest('scans', 'readonly', store => store.getAll()); if (storedScans) return storedScans; } catch (error) {}
+  return [...memoryFallback.scans.values()];
+}
+async function clearScans() {
+  memoryFallback.scans.clear();
+  try { await storeRequest('scans', 'readwrite', store => store.clear()); } catch (error) {}
+}
+
+/* ================= State ================= */
+let listItems = [];                    // { key, order, merk, description, location }
+let itemByKey = new Map();
+let itemByMerk = new Map();            // merk is only used when it is unique in the list
+let listMeta = null;
+let session = { selectedOrders: [], countedBy: '', auditor: '', startedAt: Date.now() };
+let scanRecords = [];                  // { id, time, raw, key, matched, corrected, method, reason, note }
+let storageIsPersistent = false;
+let downloadsApi = null;
+
+function indexListItems() {
+  itemByKey = new Map(listItems.map(listItem => [listItem.key, listItem]));
+  const merkCounts = new Map();
+  for (const listItem of listItems) if (listItem.merk) merkCounts.set(compactCode(listItem.merk), (merkCounts.get(compactCode(listItem.merk)) || 0) + 1);
+  itemByMerk = new Map(listItems.filter(listItem => listItem.merk && merkCounts.get(compactCode(listItem.merk)) === 1).map(listItem => [compactCode(listItem.merk), listItem]));
+}
+const selectedOrderSet = () => new Set(session.selectedOrders);
+const isExpected = listItem => !session.selectedOrders.length || selectedOrderSet().has(listItem.order);
+const expectedItems = () => listItems.filter(isExpected);
+/* First scan or manual confirmation per key wins; later ones are duplicates. */
+function firstScanByKey() {
+  const firstScans = new Map();
+  for (const scanRecord of [...scanRecords].sort((first, second) => first.time - second.time)) {
+    if (scanRecord.matched && !firstScans.has(scanRecord.key)) firstScans.set(scanRecord.key, scanRecord);
+  }
+  return firstScans;
+}
+
+/* ================= Boot ================= */
+async function boot() {
+  listItems = (await readSetting('listItems')) || [];
+  listMeta = (await readSetting('listMeta')) || null;
+  session = { ...session, ...((await readSetting('session')) || {}) };
+  scanRecords = await loadAllScans();
+  indexListItems();
+  elementById('counted-by').value = session.countedBy || '';
+  elementById('auditor-name').value = session.auditor || '';
+  try { if (navigator.storage?.persist) storageIsPersistent = await navigator.storage.persist(); } catch (error) {}
+  if (!listItems.length) selectTab('lijst');
+  renderAll();
+  if (isInsideClaude) window.claude.use('downloads').then(namespace => { downloadsApi = namespace; }).catch(() => {});
+  if ('serviceWorker' in navigator && location.protocol === 'https:' && !isInsideClaude) navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+
+/* ================= Tabs ================= */
+function selectTab(tabName) {
+  for (const tabButton of document.querySelectorAll('[data-tab]')) tabButton.setAttribute('aria-selected', String(tabButton.dataset.tab === tabName));
+  for (const panelName of ['lijst', 'telling', 'rapport']) elementById('tab-' + panelName).hidden = panelName !== tabName;
+  if (tabName !== 'telling') stopCamera();
+  if (tabName === 'rapport') renderReport();
+}
+for (const tabButton of document.querySelectorAll('[data-tab]')) tabButton.addEventListener('click', () => selectTab(tabButton.dataset.tab));
+
+/* ================= List import ================= */
+let pendingRows = null, pendingHeaders = [], pendingFileName = '';
+function guessColumn(headers, patterns, excludedIndexes) {
+  const normalizedHeaders = headers.map(header => String(header).toLowerCase().replace(/[^a-z0-9]/g, ''));
+  for (const pattern of patterns) {
+    const foundIndex = normalizedHeaders.findIndex((header, headerIndex) => !excludedIndexes.includes(headerIndex) && pattern.test(header));
+    if (foundIndex >= 0) return foundIndex;
+  }
+  return -1;
+}
+elementById('list-input').addEventListener('change', async event => {
+  const chosenFile = event.target.files[0];
+  event.target.value = '';
+  if (!chosenFile) return;
+  if (!window.XLSX) { elementById('list-status').textContent = 'De Excel-lezer is niet geladen. Open de pagina één keer met internet.'; return; }
+  elementById('list-status').textContent = 'Bestand lezen…';
+  try {
+    let workbook;
+    if (/\.(csv|txt)$/i.test(chosenFile.name)) {
+      const fileText = await chosenFile.text();
+      const firstLine = fileText.split(/\r?\n/)[0] || '';
+      const delimiter = [';', '\t', ','].sort((first, second) => firstLine.split(second).length - firstLine.split(first).length)[0];
+      workbook = XLSX.read(fileText, { type: 'string', FS: delimiter, raw: true });
+    } else {
+      workbook = XLSX.read(await chosenFile.arrayBuffer(), { type: 'array' });
+    }
+    const sheetRows = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], { header: 1, defval: '', raw: false });
+    const headerRowIndex = Math.max(0, sheetRows.slice(0, 15).findIndex(row => row.filter(cell => String(cell).trim() && isNaN(Number(cell))).length >= 2));
+    pendingHeaders = sheetRows[headerRowIndex].map((header, columnIndex) => String(header).trim() || `Kolom ${columnIndex + 1}`);
+    pendingRows = sheetRows.slice(headerRowIndex + 1).filter(row => row.some(cell => String(cell).trim()));
+    pendingFileName = chosenFile.name;
+    const keyIndex = guessColumn(pendingHeaders, [/productiedossier/, /prod.*dossier/, /dossier/, /^pd/, /barcode/], []);
+    const merkIndex = guessColumn(pendingHeaders, [/^merk/, /merk/, /deelorder/, /element/], [keyIndex]);
+    const orderIndex = guessColumn(pendingHeaders, [/^ordernummer$/, /^ordernr/, /verkooporder/, /^order/, /order/], [keyIndex, merkIndex]);
+    const descriptionIndex = guessColumn(pendingHeaders, [/omschrijving/, /artikel/, /description/], [keyIndex, merkIndex, orderIndex]);
+    const locationIndex = guessColumn(pendingHeaders, [/locatie/, /^vak/, /magazijn/, /plaats/, /location/], [keyIndex, merkIndex, orderIndex, descriptionIndex]);
+    const optionsHtml = '<option value="-1">— geen —</option>' + pendingHeaders.map((header, columnIndex) => `<option value="${columnIndex}">${escapeHtml(header)}</option>`).join('');
+    for (const [selectId, chosenIndex] of [['map-key', keyIndex], ['map-order', orderIndex], ['map-merk', merkIndex], ['map-description', descriptionIndex], ['map-location', locationIndex]]) {
+      elementById(selectId).innerHTML = optionsHtml;
+      elementById(selectId).value = String(chosenIndex);
+    }
+    elementById('mapping-panel').hidden = false;
+    elementById('list-status').textContent = `${chosenFile.name}: ${pendingRows.length.toLocaleString('nl-NL')} regels gelezen. Controleer de kolommen.`;
+    renderMappingPreview();
+  } catch (error) {
+    elementById('list-status').textContent = 'Dit bestand kon niet gelezen worden. Sla de export op als .xlsx of .csv en probeer opnieuw.';
+  }
+});
+function buildListFromMapping() {
+  const columnIndex = selectId => Number(elementById(selectId).value);
+  const keyIndex = columnIndex('map-key'), orderIndex = columnIndex('map-order'), merkIndex = columnIndex('map-merk'), descriptionIndex = columnIndex('map-description'), locationIndex = columnIndex('map-location');
+  if (keyIndex < 0 || !pendingRows) return { items: [], duplicateKeys: 0 };
+  const itemsByKey = new Map();
+  let duplicateKeys = 0;
+  const cell = (row, index) => index >= 0 ? String(row[index] ?? '').trim() : '';
+  for (const row of pendingRows) {
+    const key = normalizeKey(cell(row, keyIndex));
+    if (!key) continue;
+    if (itemsByKey.has(key)) { duplicateKeys++; continue; }
+    itemsByKey.set(key, { key, order: cell(row, orderIndex) || 'zonder order', merk: cell(row, merkIndex), description: cell(row, descriptionIndex), location: cell(row, locationIndex) });
+  }
+  return { items: [...itemsByKey.values()], duplicateKeys };
+}
+function renderMappingPreview() {
+  const { items, duplicateKeys } = buildListFromMapping();
+  const orderCount = new Set(items.map(listItem => listItem.order)).size;
+  elementById('mapping-preview').innerHTML = items.length
+    ? `<p>${items.length.toLocaleString('nl-NL')} platen in ${orderCount} orders${duplicateKeys ? `, ${duplicateKeys} dubbele sleutels overgeslagen` : ''}. Voorbeeld:</p>
+       <table><thead><tr><th>Sleutel</th><th>Order</th><th>Merk</th><th>Locatie</th></tr></thead><tbody>${items.slice(0, 4).map(listItem => `<tr><td>${escapeHtml(listItem.key)}</td><td>${escapeHtml(listItem.order)}</td><td>${escapeHtml(listItem.merk)}</td><td>${escapeHtml(listItem.location)}</td></tr>`).join('')}</tbody></table>`
+    : '<p class="status-bad">Kies de kolom met de sleutel (wat in de barcode staat).</p>';
+}
+for (const selectId of ['map-key', 'map-order', 'map-merk', 'map-description', 'map-location']) elementById(selectId).addEventListener('change', renderMappingPreview);
+elementById('mapping-cancel').addEventListener('click', () => { pendingRows = null; elementById('mapping-panel').hidden = true; renderListStatus(); });
+elementById('mapping-save').addEventListener('click', async () => {
+  const { items } = buildListFromMapping();
+  if (!items.length) return renderMappingPreview();
+  listItems = items;
+  listMeta = { fileName: pendingFileName, loadedAt: Date.now(), count: items.length };
+  indexListItems();
+  await writeSetting('listItems', listItems);
+  await writeSetting('listMeta', listMeta);
+  session.selectedOrders = session.selectedOrders.filter(order => listItems.some(listItem => listItem.order === order));
+  await writeSetting('session', session);
+  pendingRows = null;
+  elementById('mapping-panel').hidden = true;
+  renderAll();
+  selectTab('telling');
+  openOrderChooser();
+});
+function renderListStatus() {
+  elementById('list-status').textContent = listMeta
+    ? `Geladen: ${listMeta.fileName} · ${listMeta.count.toLocaleString('nl-NL')} platen · ${formatDateTime(listMeta.loadedAt)}. Laad opnieuw om te vervangen; je scans blijven bewaard.`
+    : 'Nog geen lijst geladen.';
+  elementById('chip-list').textContent = listMeta ? `Lijst: ${listMeta.count.toLocaleString('nl-NL')}` : 'Lijst: —';
+}
+
+/* ================= Order selection ================= */
+function ordersWithCounts() {
+  const countByOrder = new Map();
+  for (const listItem of listItems) countByOrder.set(listItem.order, (countByOrder.get(listItem.order) || 0) + 1);
+  return [...countByOrder.entries()].sort((first, second) => String(first[0]).localeCompare(String(second[0]), 'nl', { numeric: true }));
+}
+function renderOrderOptions() {
+  const searchText = compactCode(elementById('order-search').value);
+  const chosenOrders = selectedOrderSet();
+  const merksByOrder = new Map();
+  if (searchText) for (const listItem of listItems) if (compactCode(listItem.merk).includes(searchText)) merksByOrder.set(listItem.order, true);
+  const visibleOrders = ordersWithCounts().filter(([order]) => !searchText || compactCode(order).includes(searchText) || merksByOrder.has(order) || chosenOrders.has(order));
+  elementById('order-options').innerHTML = visibleOrders.slice(0, 300).map(([order, count]) => `<label><input type="checkbox" value="${escapeHtml(order)}"${chosenOrders.has(order) ? ' checked' : ''}><span>${escapeHtml(order)}</span><small>${count} st.</small></label>`).join('')
+    || '<p class="muted">Geen orders gevonden.</p>';
+}
+function renderOrderSummary() {
+  const expectedCount = expectedItems().length;
+  elementById('order-summary').textContent = !listItems.length ? 'Laad eerst de voorraadlijst (tab 1)'
+    : session.selectedOrders.length ? `${session.selectedOrders.length} order${session.selectedOrders.length === 1 ? '' : 's'} · ${expectedCount} platen te tellen`
+    : `Alle orders · ${expectedCount.toLocaleString('nl-NL')} platen`;
+}
+function openOrderChooser() { elementById('order-chooser').hidden = false; elementById('order-toggle').hidden = true; renderOrderOptions(); }
+function closeOrderChooser() { elementById('order-chooser').hidden = true; elementById('order-toggle').hidden = false; }
+elementById('order-toggle').addEventListener('click', openOrderChooser);
+elementById('order-done').addEventListener('click', closeOrderChooser);
+elementById('order-search').addEventListener('input', renderOrderOptions);
+elementById('order-clear').addEventListener('click', async () => { session.selectedOrders = []; await writeSetting('session', session); renderOrderOptions(); renderAll(); });
+elementById('order-options').addEventListener('change', async event => {
+  if (event.target.type !== 'checkbox') return;
+  const chosenOrders = selectedOrderSet();
+  if (event.target.checked) chosenOrders.add(event.target.value); else chosenOrders.delete(event.target.value);
+  session.selectedOrders = [...chosenOrders];
+  await writeSetting('session', session);
+  renderAll();
+});
+
+/* ================= Registering a scan ================= */
+let audioContext = null;
+function beep(kind) {
+  try {
+    audioContext = audioContext || new (window.AudioContext || window.webkitAudioContext)();
+    if (kind === 'unlock') { audioContext.resume?.(); return; }
+    const tones = kind === 'found' ? [[1320, 0.09]] : kind === 'duplicate' ? [[660, 0.08]] : [[330, 0.12], [0, 0.06], [330, 0.12]];
+    let startTime = audioContext.currentTime;
+    for (const [frequency, duration] of tones) {
+      if (frequency) {
+        const oscillator = audioContext.createOscillator(), gain = audioContext.createGain();
+        oscillator.frequency.value = frequency; gain.gain.value = 0.25;
+        oscillator.connect(gain).connect(audioContext.destination);
+        oscillator.start(startTime); oscillator.stop(startTime + duration);
+      }
+      startTime += duration;
+    }
+  } catch (error) {}
+  try { navigator.vibrate?.(kind === 'found' ? 60 : kind === 'duplicate' ? 30 : [80, 60, 80]); } catch (error) {}
+}
+
+async function registerScan(rawValue, method, extra = {}) {
+  const resolved = extra.forcedItem ? { key: extra.forcedItem.key, item: extra.forcedItem, raw: '', corrected: false } : resolveRead(rawValue);
+  if (!resolved.raw && !extra.forcedItem) return;
+  const earlierScan = firstScanByKey().get(resolved.key);
+  const scanRecord = {
+    id: 'scan-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
+    time: Date.now(), raw: resolved.raw, key: resolved.key, matched: Boolean(resolved.item), corrected: resolved.corrected,
+    method, reason: extra.reason || '', note: extra.note || '',
+  };
+  const saved = await saveScan(scanRecord);    // stored on the device before any feedback
+  scanRecords.push(scanRecord);
+  let outcome;
+  if (!resolved.item) outcome = 'unknown';
+  else if (earlierScan) outcome = 'duplicate';
+  else if (!isExpected(resolved.item)) outcome = 'other';
+  else outcome = 'found';
+  showFlash(outcome, resolved, earlierScan, saved);
+  beep(outcome === 'found' ? 'found' : outcome === 'duplicate' ? 'duplicate' : 'warning');
+  elementById('undo-last').disabled = false;
+  renderAll();
+}
+
+function showFlash(outcome, resolved, earlierScan, saved) {
+  const flashPanel = elementById('flash');
+  const listItem = resolved.item;
+  const orderProgress = listItem ? progressForOrder(listItem.order) : null;
+  const detailLine = listItem ? `${escapeHtml(listItem.merk || '')} · order ${escapeHtml(listItem.order)}${listItem.location ? ' · ' + escapeHtml(listItem.location) : ''}` : '';
+  const messages = {
+    found: `<span>GEVONDEN${resolved.corrected ? ' (gespiegeld teken hersteld)' : ''}</span><b>${escapeHtml(listItem?.merk || resolved.key)}</b><span>${escapeHtml(resolved.key)} · order ${escapeHtml(listItem?.order)} · ${orderProgress?.found}/${orderProgress?.expected}</span>`,
+    duplicate: `<span>AL GETELD om ${earlierScan ? formatTime(earlierScan.time) : ''}, telt niet dubbel</span><b>${escapeHtml(listItem?.merk || resolved.key)}</b><span>${escapeHtml(resolved.key)}</span>`,
+    other: `<span>HOORT BIJ ANDERE ORDER, niet in je selectie</span><b>${escapeHtml(listItem?.merk || resolved.key)}</b><span>${detailLine}</span>`,
+    unknown: `<span>NIET IN DE VOORRAADLIJST</span><b>${escapeHtml(resolved.raw)}</b><span>Controleer het label; staat vermeld in het rapport.</span>`,
+  };
+  flashPanel.className = 'flash ' + { found: 'found', duplicate: 'duplicate', other: 'other', unknown: 'unknown' }[outcome];
+  flashPanel.innerHTML = messages[outcome] + (saved ? '' : '<span><strong>Let op: niet in het toestelgeheugen bewaard.</strong> Exporteer een back-up.</span>');
+}
+
+elementById('undo-last').addEventListener('click', async () => {
+  const lastScan = [...scanRecords].sort((first, second) => second.time - first.time)[0];
+  if (!lastScan) return;
+  await removeScan(lastScan.id);
+  scanRecords = scanRecords.filter(scanRecord => scanRecord.id !== lastScan.id);
+  elementById('flash').className = 'flash';
+  elementById('flash').innerHTML = `<span class="muted">Ongedaan gemaakt: ${escapeHtml(lastScan.key)}</span>`;
+  elementById('undo-last').disabled = !scanRecords.length;
+  renderAll();
+});
+
+elementById('manual-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const manualInput = elementById('manual-code');
+  const typedValue = manualInput.value.trim();
+  if (!typedValue) return;
+  manualInput.value = '';
+  await registerScan(typedValue, cameraRunning ? 'getypt' : 'scanner/getypt');
+  manualInput.focus();
+});
+
+/* ================= Manual confirmation of a list item ================= */
+let manualItemKey = null;
+function openManualDialog(itemKey) {
+  const listItem = itemByKey.get(itemKey);
+  if (!listItem) return;
+  manualItemKey = itemKey;
+  elementById('manual-item').textContent = `${listItem.merk || ''} · ${listItem.key} · order ${listItem.order}`;
+  elementById('manual-note').value = '';
+  elementById('manual-dialog').hidden = false;
+}
+elementById('manual-cancel').addEventListener('click', () => { elementById('manual-dialog').hidden = true; });
+elementById('manual-confirm-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  elementById('manual-dialog').hidden = true;
+  const listItem = itemByKey.get(manualItemKey);
+  if (listItem) await registerScan('', 'handmatig', { forcedItem: listItem, reason: elementById('manual-reason').value, note: elementById('manual-note').value.trim() });
+});
+
+/* ================= Rendering the count ================= */
+function progressForOrder(order) {
+  const firstScans = firstScanByKey();
+  const orderItems = listItems.filter(listItem => listItem.order === order);
+  return { expected: orderItems.length, found: orderItems.filter(listItem => firstScans.has(listItem.key)).length };
+}
+let itemFilter = 'open';
+function renderProgress() {
+  const firstScans = firstScanByKey();
+  const ordersToShow = session.selectedOrders.length ? session.selectedOrders : [];
+  const allExpected = expectedItems();
+  const totalFound = allExpected.filter(listItem => firstScans.has(listItem.key)).length;
+  const rows = [{ label: session.selectedOrders.length ? 'Totaal gekozen orders' : 'Totaal alle orders', found: totalFound, expected: allExpected.length }]
+    .concat(ordersToShow.map(order => ({ label: 'Order ' + order, ...progressForOrder(order) })));
+  elementById('progress-rows').innerHTML = rows.map(row => `<div class="progress-row${row.expected && row.found === row.expected ? ' complete' : ''}">
+      <strong>${escapeHtml(row.label)}</strong><span>${row.found} / ${row.expected}${row.expected - row.found ? ` · <span style="color:var(--bad)">${row.expected - row.found} open</span>` : ''}</span>
+      <div class="bar"><div style="width:${row.expected ? Math.round(100 * row.found / row.expected) : 0}%"></div></div></div>`).join('');
+}
+function renderItemList() {
+  const firstScans = firstScanByKey();
+  const searchText = compactCode(elementById('item-search').value);
+  let visibleItems = expectedItems();
+  if (itemFilter === 'open') visibleItems = visibleItems.filter(listItem => !firstScans.has(listItem.key));
+  if (itemFilter === 'found') visibleItems = visibleItems.filter(listItem => firstScans.has(listItem.key));
+  if (searchText) visibleItems = visibleItems.filter(listItem => compactCode(`${listItem.key}${listItem.merk}${listItem.location}${listItem.order}`).includes(searchText));
+  visibleItems.sort((first, second) => String(first.order).localeCompare(String(second.order), 'nl', { numeric: true }) || String(first.location).localeCompare(String(second.location), 'nl', { numeric: true }) || String(first.merk).localeCompare(String(second.merk), 'nl', { numeric: true }));
+  const shownItems = visibleItems.slice(0, 250);
+  elementById('item-list').innerHTML = shownItems.map(listItem => {
+    const scanRecord = firstScans.get(listItem.key);
+    const stateClass = scanRecord ? (scanRecord.method === 'handmatig' ? 'manual' : 'found') : '';
+    return `<div class="item ${stateClass}"><span class="dot" aria-hidden="true"></span>
+      <div><strong>${escapeHtml(listItem.merk || listItem.key)}</strong><small>${escapeHtml(listItem.key)} · order ${escapeHtml(listItem.order)}${listItem.location ? ' · ' + escapeHtml(listItem.location) : ''}${scanRecord ? ' · ' + (scanRecord.method === 'handmatig' ? 'handmatig: ' + escapeHtml(scanRecord.reason) : 'gescand') + ' ' + formatTime(scanRecord.time) : ''}</small></div>
+      ${scanRecord ? '' : `<button type="button" data-manual="${escapeHtml(listItem.key)}">Handmatig</button>`}</div>`;
+  }).join('') + (visibleItems.length > shownItems.length ? `<p class="muted">Nog ${visibleItems.length - shownItems.length} meer; gebruik de zoekbalk of kies orders.</p>` : '')
+    + (!visibleItems.length ? `<p class="muted">${itemFilter === 'open' && expectedItems().length ? 'Alles gevonden.' : 'Niets om te tonen.'}</p>` : '');
+}
+elementById('item-list').addEventListener('click', event => { const manualButton = event.target.closest('[data-manual]'); if (manualButton) openManualDialog(manualButton.dataset.manual); });
+elementById('item-filters').addEventListener('click', event => {
+  const filterButton = event.target.closest('[data-filter]');
+  if (!filterButton) return;
+  itemFilter = filterButton.dataset.filter;
+  for (const button of elementById('item-filters').querySelectorAll('button')) button.setAttribute('aria-pressed', String(button === filterButton));
+  renderItemList();
+});
+elementById('item-search').addEventListener('input', renderItemList);
+
+/* Scans that do not count for the chosen orders: other order or not in the list at all. */
+function extraScans() {
+  const extrasByKey = new Map();
+  for (const scanRecord of scanRecords) {
+    const listItem = scanRecord.matched ? itemByKey.get(scanRecord.key) : null;
+    if (listItem && isExpected(listItem)) continue;
+    const existing = extrasByKey.get(scanRecord.key);
+    if (existing) { existing.count++; continue; }
+    extrasByKey.set(scanRecord.key, { key: scanRecord.key, raw: scanRecord.raw, listItem, time: scanRecord.time, count: 1 });
+  }
+  return [...extrasByKey.values()].sort((first, second) => second.time - first.time);
+}
+function renderExtras() {
+  const extras = extraScans();
+  elementById('extras-panel').hidden = !extras.length;
+  elementById('extras-list').innerHTML = extras.map(extra => `<p style="margin:4px 0"><strong>${escapeHtml(extra.listItem?.merk || extra.raw)}</strong> · ${escapeHtml(extra.key)} · ${extra.listItem ? 'order ' + escapeHtml(extra.listItem.order) + ' (niet gekozen)' : '<span style="color:var(--bad)">niet in de voorraadlijst</span>'} <span class="muted">${formatTime(extra.time)}</span></p>`).join('');
+}
+
+function renderChips() {
+  elementById('chip-saved').textContent = `${scanRecords.length} scans bewaard`;
+  elementById('chip-online').textContent = navigator.onLine ? 'online' : 'offline';
+  elementById('chip-online').classList.toggle('alert', !navigator.onLine);
+}
+addEventListener('online', renderChips); addEventListener('offline', renderChips);
+
+function renderAll() {
+  renderListStatus();
+  renderOrderSummary();
+  renderProgress();
+  renderItemList();
+  renderExtras();
+  renderChips();
+  if (!elementById('tab-rapport').hidden) renderReport();
+}
+
+/* ================= Report & export ================= */
+function reportRows() {
+  const firstScans = firstScanByKey();
+  const orders = session.selectedOrders.length ? session.selectedOrders : [...new Set(listItems.map(listItem => listItem.order))];
+  return orders.map(order => {
+    const orderItems = listItems.filter(listItem => listItem.order === order);
+    const scanned = orderItems.filter(listItem => firstScans.get(listItem.key) && firstScans.get(listItem.key).method !== 'handmatig').length;
+    const manual = orderItems.filter(listItem => firstScans.get(listItem.key)?.method === 'handmatig').length;
+    return { order, expected: orderItems.length, scanned, manual, missing: orderItems.length - scanned - manual };
+  }).filter(row => session.selectedOrders.length || row.scanned || row.manual);
+}
+function renderReport() {
+  const rows = reportRows();
+  const totals = rows.reduce((sum, row) => ({ expected: sum.expected + row.expected, scanned: sum.scanned + row.scanned, manual: sum.manual + row.manual, missing: sum.missing + row.missing }), { expected: 0, scanned: 0, manual: 0, missing: 0 });
+  const extras = extraScans();
+  elementById('report-totals').innerHTML = [['Verwacht', totals.expected], ['Gescand', totals.scanned], ['Handmatig', totals.manual], ['Ontbreekt', totals.missing], ['Niet verwacht', extras.length]]
+    .map(([label, value]) => `<div><b>${value}</b>${label}</div>`).join('');
+  elementById('report-table').innerHTML = `<thead><tr><th>Order</th><th>Verwacht</th><th>Gescand</th><th>Handmatig</th><th>Ontbreekt</th></tr></thead><tbody>${rows.map(row => `<tr><td>${escapeHtml(row.order)}</td><td>${row.expected}</td><td>${row.scanned}</td><td>${row.manual || '–'}</td><td${row.missing ? ' style="color:var(--bad);font-weight:600"' : ''}>${row.missing || '–'}</td></tr>`).join('')}</tbody>`;
+  elementById('export-note').textContent = rows.length ? '' : 'Kies orders of scan iets om een rapport te maken.';
+}
+for (const inputId of ['counted-by', 'auditor-name']) elementById(inputId).addEventListener('input', async () => {
+  session.countedBy = elementById('counted-by').value; session.auditor = elementById('auditor-name').value;
+  await writeSetting('session', session);
+});
+
+async function deliverFile(fileName, fileData) {
+  if (isInsideClaude) {
+    if (!downloadsApi) { elementById('export-note').textContent = 'Downloaden kan hier niet. Open de teltool in de browser.'; return; }
+    try { await downloadsApi.save({ filename: fileName, data: fileData }); elementById('export-note').textContent = ''; }
+    catch (error) { if (error?.code !== 'declined') elementById('export-note').textContent = 'Downloaden lukte niet (' + (error?.code || 'fout') + ').'; }
+    return;
+  }
+  const fileUrl = URL.createObjectURL(fileData instanceof Blob ? fileData : new Blob([fileData]));
+  const downloadLink = document.createElement('a');
+  downloadLink.href = fileUrl; downloadLink.download = fileName;
+  document.body.appendChild(downloadLink); downloadLink.click(); downloadLink.remove();
+  setTimeout(() => URL.revokeObjectURL(fileUrl), 5000);
+  elementById('export-note').textContent = `${fileName} opgeslagen in Downloads.`;
+}
+
+elementById('export-excel').addEventListener('click', async () => {
+  if (!window.XLSX) { elementById('export-note').textContent = 'De Excel-maker is niet geladen. Gebruik Back-up.'; return; }
+  const firstScans = firstScanByKey();
+  const rows = reportRows();
+  const reportOrders = new Set(rows.map(row => row.order));
+  const methodLabel = scanRecord => scanRecord.method === 'handmatig' ? 'Handmatig bevestigd' : scanRecord.method === 'camera' ? 'Camera' : scanRecord.method === 'foto' ? 'Foto' : 'Handscanner/getypt';
+  const summarySheet = XLSX.utils.aoa_to_sheet([
+    ['Voorraadtelling'], [],
+    ['Datum', formatDateTime(Date.now())], ['Geteld door', session.countedBy || ''], ['Accountant', session.auditor || ''],
+    ['Voorraadlijst', listMeta ? `${listMeta.fileName} (${formatDateTime(listMeta.loadedAt)})` : ''],
+    ['Gekozen orders', session.selectedOrders.length ? session.selectedOrders.join(', ') : 'alle orders'], [],
+    ['Order', 'Verwacht', 'Gescand', 'Handmatig bevestigd', 'Ontbreekt'],
+    ...rows.map(row => [row.order, row.expected, row.scanned, row.manual, row.missing]),
+    ['Totaal', ...['expected', 'scanned', 'manual', 'missing'].map(field => rows.reduce((sum, row) => sum + row[field], 0))],
+  ]);
+  summarySheet['!cols'] = [{ wch: 22 }, { wch: 14 }, { wch: 12 }, { wch: 20 }, { wch: 12 }];
+  const detailSheet = XLSX.utils.json_to_sheet(listItems.filter(listItem => reportOrders.has(listItem.order)).map(listItem => {
+    const scanRecord = firstScans.get(listItem.key);
+    return { 'Order': listItem.order, 'Merk': listItem.merk, 'Sleutel': listItem.key, 'Omschrijving': listItem.description, 'Locatie': listItem.location,
+      'Status': scanRecord ? (scanRecord.method === 'handmatig' ? 'Handmatig bevestigd' : 'Gevonden') : 'Ontbreekt',
+      'Tijd': scanRecord ? formatDateTime(scanRecord.time) : '', 'Methode': scanRecord ? methodLabel(scanRecord) : '',
+      'Gelezen als': scanRecord?.corrected ? scanRecord.raw : '', 'Reden/opmerking': scanRecord ? [scanRecord.reason, scanRecord.note].filter(Boolean).join(' - ') : '' };
+  }));
+  detailSheet['!cols'] = [{ wch: 12 }, { wch: 14 }, { wch: 12 }, { wch: 28 }, { wch: 12 }, { wch: 20 }, { wch: 20 }, { wch: 18 }, { wch: 12 }, { wch: 30 }];
+  const extraSheet = XLSX.utils.json_to_sheet(extraScans().map(extra => ({ 'Gescande code': extra.raw || extra.key, 'Sleutel': extra.key, 'Status': extra.listItem ? 'Andere order (niet gekozen)' : 'Niet in voorraadlijst', 'Order': extra.listItem?.order || '', 'Merk': extra.listItem?.merk || '', 'Locatie': extra.listItem?.location || '', 'Keer gescand': extra.count, 'Eerste scan': formatDateTime(extra.time) })));
+  const logSheet = XLSX.utils.json_to_sheet([...scanRecords].sort((first, second) => first.time - second.time).map(scanRecord => ({ 'Tijd': formatDateTime(scanRecord.time), 'Gelezen': scanRecord.raw, 'Sleutel': scanRecord.key, 'In lijst': scanRecord.matched ? 'ja' : 'nee', 'Methode': methodLabel(scanRecord), 'Reden': scanRecord.reason, 'Opmerking': scanRecord.note })));
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, summarySheet, 'Samenvatting');
+  XLSX.utils.book_append_sheet(workbook, detailSheet, 'Per plaat');
+  XLSX.utils.book_append_sheet(workbook, extraSheet, 'Niet verwacht');
+  XLSX.utils.book_append_sheet(workbook, logSheet, 'Scanlog');
+  const workbookBytes = XLSX.write(workbook, { bookType: 'xlsx', type: 'array' });
+  await deliverFile(`voorraadtelling-${localDateStamp()}.xlsx`, new Blob([workbookBytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+});
+elementById('export-backup').addEventListener('click', async () => {
+  const backup = { exportedAt: new Date().toISOString(), session, listMeta, scans: scanRecords };
+  await deliverFile(`voorraadtelling-backup-${localDateStamp()}.json`, new Blob([JSON.stringify(backup, null, 1)], { type: 'application/json' }));
+});
+let newSessionArmed = false;
+elementById('new-session').addEventListener('click', async event => {
+  if (!newSessionArmed) { newSessionArmed = true; event.currentTarget.textContent = 'Zeker? Alle scans van dit toestel wissen'; setTimeout(() => { newSessionArmed = false; elementById('new-session').textContent = 'Nieuwe telling starten'; }, 5000); return; }
+  newSessionArmed = false;
+  event.currentTarget.textContent = 'Nieuwe telling starten';
+  await clearScans();
+  scanRecords = [];
+  session = { selectedOrders: [], countedBy: session.countedBy, auditor: session.auditor, startedAt: Date.now() };
+  await writeSetting('session', session);
+  elementById('flash').className = 'flash'; elementById('flash').innerHTML = '<span class="muted">Nieuwe telling gestart.</span>';
+  renderAll();
+});
+
+/* ================= Barcode reading ================= */
+const zxingHints = (() => {
+  if (!window.ZXing) return null;
+  const hints = new Map();
+  hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
+  hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [ZXing.BarcodeFormat.CODE_39, ZXing.BarcodeFormat.CODE_128]);
+  return hints;
+})();
+let nativeDetectorPromise = null;
+function getNativeDetector() {
+  if (!nativeDetectorPromise) nativeDetectorPromise = (async () => {
+    if (!('BarcodeDetector' in window)) return null;
+    try {
+      const supportedFormats = await BarcodeDetector.getSupportedFormats();
+      const wantedFormats = ['code_39', 'code_128'].filter(format => supportedFormats.includes(format));
+      return wantedFormats.length ? new BarcodeDetector({ formats: wantedFormats }) : null;
+    } catch (error) { return null; }
+  })();
+  return nativeDetectorPromise;
+}
+function drawRegionToCanvas(source, sourceX, sourceY, sourceWidth, sourceHeight, scale, rotateQuarterTurn) {
+  const targetWidth = Math.max(1, Math.round(sourceWidth * scale)), targetHeight = Math.max(1, Math.round(sourceHeight * scale));
+  const canvas = document.createElement('canvas');
+  canvas.width = rotateQuarterTurn ? targetHeight : targetWidth;
+  canvas.height = rotateQuarterTurn ? targetWidth : targetHeight;
+  const context = canvas.getContext('2d', { willReadFrequently: true });
+  if (rotateQuarterTurn) { context.translate(canvas.width, 0); context.rotate(Math.PI / 2); }
+  context.drawImage(source, sourceX, sourceY, sourceWidth, sourceHeight, 0, 0, targetWidth, targetHeight);
+  return canvas;
+}
+function decodeWithZxing(canvas) {
+  if (!zxingHints) return [];
+  const pixelData = canvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, canvas.width, canvas.height).data;
+  const luminances = new Uint8ClampedArray(canvas.width * canvas.height);
+  for (let pixelIndex = 0; pixelIndex < luminances.length; pixelIndex++) luminances[pixelIndex] = (pixelData[pixelIndex * 4] * 0.299 + pixelData[pixelIndex * 4 + 1] * 0.587 + pixelData[pixelIndex * 4 + 2] * 0.114) | 0;
+  const texts = [];
+  for (const BinarizerClass of [ZXing.HybridBinarizer, ZXing.GlobalHistogramBinarizer]) {
+    try {
+      const reader = new ZXing.MultiFormatReader(); reader.setHints(zxingHints);
+      texts.push(reader.decode(new ZXing.BinaryBitmap(new BinarizerClass(new ZXing.RGBLuminanceSource(luminances, canvas.width, canvas.height)))).getText());
+      break;
+    } catch (error) {}
+  }
+  return texts;
+}
+async function readSource(source, fallbackCanvas) {
+  const nativeDetector = await getNativeDetector();
+  if (nativeDetector) {
+    try { const detected = await nativeDetector.detect(source); const texts = detected.map(result => result.rawValue).filter(Boolean); if (texts.length) return texts; } catch (error) {}
+  }
+  return fallbackCanvas ? decodeWithZxing(fallbackCanvas()) : [];
+}
+
+/* ---------- Live camera: a code counts after two identical reads in a row ---------- */
+let cameraStream = null, cameraRunning = false, scanLoopTimer = null, frameCounter = 0;
+let pendingRead = { code: '', since: 0 };
+const recentlyRegistered = new Map();      // code -> time, avoids repeating the same label while it stays in view
+async function startCamera() {
+  if (!navigator.mediaDevices?.getUserMedia) return cameraUnavailable('Deze browser geeft geen toegang tot de camera.');
+  try {
+    cameraStream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
+  } catch (error) {
+    return cameraUnavailable(isInsideClaude ? 'Live camera werkt niet binnen de Claude-app. Gebruik Foto of een handscanner, of open de teltool in Chrome.' : 'Geen toegang tot de camera. Sta camera-toegang toe voor deze pagina.');
+  }
+  const videoElement = elementById('camera-video');
+  videoElement.srcObject = cameraStream;
+  try { await videoElement.play(); } catch (error) {}
+  cameraRunning = true;
+  elementById('camera-idle').hidden = true;
+  elementById('camera-aim').hidden = false;
+  elementById('camera-toggle').textContent = 'Stop camera';
+  const videoTrack = cameraStream.getVideoTracks()[0];
+  try { elementById('torch-toggle').hidden = !videoTrack.getCapabilities?.().torch; } catch (error) {}
+  try { await videoTrack.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch (error) {}
+  beep('unlock');   // phones only allow sound after a tap
+  scheduleScan();
+}
+function cameraUnavailable(message) {
+  elementById('camera-idle').hidden = false;
+  elementById('camera-idle').textContent = message;
+}
+function stopCamera() {
+  cameraRunning = false;
+  clearTimeout(scanLoopTimer);
+  if (cameraStream) for (const track of cameraStream.getTracks()) track.stop();
+  cameraStream = null;
+  elementById('camera-aim').hidden = true;
+  elementById('camera-toggle').textContent = 'Start camera';
+  elementById('torch-toggle').hidden = true;
+  if (elementById('camera-idle').textContent.startsWith('Tik op')) elementById('camera-idle').hidden = false;
+}
+function scheduleScan() { scanLoopTimer = setTimeout(scanFrame, 110); }
+async function scanFrame() {
+  if (!cameraRunning) return;
+  const videoElement = elementById('camera-video');
+  if (videoElement.readyState >= 2 && videoElement.videoWidth) {
+    frameCounter++;
+    const rotateFrame = frameCounter % 2 === 0;   // ZXing alternates orientation; the native detector handles both
+    const texts = await readSource(videoElement, () => {
+      const scale = Math.min(1, 1280 / Math.max(videoElement.videoWidth, videoElement.videoHeight));
+      return drawRegionToCanvas(videoElement, 0, 0, videoElement.videoWidth, videoElement.videoHeight, scale, rotateFrame);
+    });
+    for (const text of texts) await handleLiveRead(text);
+  }
+  if (cameraRunning) scheduleScan();
+}
+async function handleLiveRead(text) {
+  const resolved = resolveRead(text);
+  const code = resolved.item ? resolved.key : resolved.raw;
+  const now = Date.now();
+  if ((recentlyRegistered.get(code) || 0) > now - 4000) { recentlyRegistered.set(code, now); return; }
+  if (pendingRead.code === code && now - pendingRead.since < 2000) {
+    pendingRead = { code: '', since: 0 };
+    recentlyRegistered.set(code, now);
+    await registerScan(text, 'camera');
+  } else {
+    pendingRead = { code, since: now };
+  }
+}
+elementById('camera-toggle').addEventListener('click', () => cameraRunning ? stopCamera() : startCamera());
+elementById('torch-toggle').addEventListener('click', async () => {
+  const videoTrack = cameraStream?.getVideoTracks()[0];
+  if (!videoTrack) return;
+  const torchOn = elementById('torch-toggle').getAttribute('aria-pressed') !== 'true';
+  try { await videoTrack.applyConstraints({ advanced: [{ torch: torchOn }] }); elementById('torch-toggle').setAttribute('aria-pressed', String(torchOn)); } catch (error) {}
+});
+document.addEventListener('visibilitychange', () => { if (document.hidden && cameraRunning) stopCamera(); });
+
+/* ---------- Photo fallback (Claude app, or when the live camera is not allowed) ---------- */
+elementById('photo-input').addEventListener('change', async event => {
+  const chosenFile = event.target.files[0];
+  event.target.value = '';
+  if (!chosenFile) return;
+  const flashPanel = elementById('flash');
+  flashPanel.className = 'flash'; flashPanel.innerHTML = '<span class="muted">Foto lezen…</span>';
+  let sourceImage;
+  try { sourceImage = await createImageBitmap(chosenFile, { imageOrientation: 'from-image' }); }
+  catch (error) { flashPanel.innerHTML = '<span>Deze foto kon niet geopend worden.</span>'; return; }
+  const workingScale = Math.min(1, 2200 / Math.max(sourceImage.width, sourceImage.height));
+  const workingCanvas = drawRegionToCanvas(sourceImage, 0, 0, sourceImage.width, sourceImage.height, workingScale, false);
+  sourceImage.close?.();
+  const attempts = [[1, false], [0.7, false], [1, true]];
+  const allReads = [];
+  for (const [attemptScale, rotateQuarterTurn] of attempts) {
+    await pauseForPaint();
+    const attemptCanvas = drawRegionToCanvas(workingCanvas, 0, 0, workingCanvas.width, workingCanvas.height, attemptScale, rotateQuarterTurn);
+    for (const text of await readSource(attemptCanvas, () => attemptCanvas)) {
+      allReads.push(text);
+      if (resolveRead(text).item) { await registerScan(text, 'foto'); return; }
+    }
+  }
+  // Enlarged strips: barcodes are often small in a photo
+  for (const rotateQuarterTurn of [false, true]) {
+    const stripCount = 5;
+    for (let stripIndex = 0; stripIndex < stripCount; stripIndex++) {
+      await pauseForPaint();
+      const stripHeight = Math.round(workingCanvas.height / 3), stripTop = Math.round((workingCanvas.height - stripHeight) * stripIndex / (stripCount - 1));
+      const stripCanvas = drawRegionToCanvas(workingCanvas, 0, stripTop, workingCanvas.width, stripHeight, 2, rotateQuarterTurn);
+      for (const text of await readSource(stripCanvas, () => stripCanvas)) {
+        allReads.push(text);
+        if (resolveRead(text).item) { await registerScan(text, 'foto'); return; }
+      }
+    }
+  }
+  if (allReads.length) await registerScan(allReads[0], 'foto');
+  else { flashPanel.className = 'flash unknown'; flashPanel.innerHTML = '<span>GEEN BARCODE GEVONDEN</span><b>Probeer opnieuw</b><span>Dichterbij en scherp, of typ het nummer in.</span>'; beep('warning'); }
+});
+
+boot();
+}
+</script>
+</body>
+</html>
